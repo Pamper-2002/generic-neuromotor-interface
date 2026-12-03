@@ -12,10 +12,12 @@ The dataset contains sEMG recordings from 100 participants in each of the three 
 
 ## Setup
 
+This fork corrects the handwriting Conformer residual. New models add the scaled, dropped child output to the time-aligned input. Feed-forward updates use a coefficient of 0.5. The attention window layout matches the original release. Native Lightning checkpoints record the residual convention, and the loader restores the historical scaled shortcut for the original model.
+
 First, clone this repository and navigate to the root directory.
 
 ```bash
-git clone https://github.com/facebookresearch/generic-neuromotor-interface.git
+git clone https://github.com/Pamper-2002/generic-neuromotor-interface.git
 cd generic-neuromotor-interface
 ```
 

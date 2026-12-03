@@ -894,6 +894,10 @@ class Window(nn.Module):
         return windows[..., :: self.dilation]
 
 
+STANDARD_RESIDUAL_LAYOUT = "standard_conformer_v1"
+META_RESIDUAL_LAYOUT = "meta_scaled_skip_v1"
+
+
 class Residual(nn.Module):
     """Container to handle residual/skip connection.
 
@@ -911,9 +915,10 @@ class Residual(nn.Module):
     dropout :
         Residual dropout probability.
     weight :
-        Weight of the residual connection, applied as
-        outputs = child(inputs) + weight * dropout(inputs)
+        Scale of the learned update. The aligned shortcut has coefficient one.
     """
+
+    unmarked_pickle_layout = META_RESIDUAL_LAYOUT
 
     def __init__(
         self, child: nn.Module, dropout: float = 0.0, weight: float = 1.0
@@ -926,6 +931,12 @@ class Residual(nn.Module):
 
         self.dropout = nn.Dropout(dropout)
         self.weight = weight
+        self.residual_layout = STANDARD_RESIDUAL_LAYOUT
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        if "residual_layout" not in state:
+            self.residual_layout = self.unmarked_pickle_layout
 
     def forward(
         self,
@@ -934,8 +945,31 @@ class Residual(nn.Module):
         residual = inputs[:, self.extra_left_context :: self.stride]
 
         x = self.child(inputs)
-        x = x + self.weight * self.dropout(residual)
-        return x
+        if self.residual_layout == META_RESIDUAL_LAYOUT:
+            return x + self.weight * self.dropout(residual)
+        return residual + self.weight * self.dropout(x)
+
+
+def handwriting_residual_layout(network):
+    """Read the single residual contract shared by a handwriting backbone."""
+    layouts = {m.residual_layout for m in network.modules() if isinstance(m, Residual)}
+    if not layouts:
+        return None
+    if len(layouts) != 1 or not layouts <= {STANDARD_RESIDUAL_LAYOUT, META_RESIDUAL_LAYOUT}:
+        raise ValueError(f"Invalid handwriting residual layouts: {layouts}")
+    return layouts.pop()
+
+
+def restore_handwriting_residuals(network, checkpoint, *, unmarked=META_RESIDUAL_LAYOUT):
+    """Read the saved forward semantics before applying a shape-compatible state dict."""
+    embedded = checkpoint.get("hyper_parameters", {}).get("network")
+    saved = handwriting_residual_layout(embedded) if isinstance(embedded, nn.Module) else None
+    layout = checkpoint.get("conformer_residual", saved or unmarked)
+    if layout not in (STANDARD_RESIDUAL_LAYOUT, META_RESIDUAL_LAYOUT) or (saved and saved != layout):
+        raise ValueError(f"Inconsistent handwriting residual layout: marker={layout}, embedded={saved}")
+    for module in network.modules():
+        if isinstance(module, Residual):
+            module.residual_layout = layout
 
 
 class SlicedSequential(nn.Sequential):

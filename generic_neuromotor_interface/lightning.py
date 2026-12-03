@@ -15,6 +15,7 @@ import torch
 
 from generic_neuromotor_interface.cler import compute_cler
 from generic_neuromotor_interface.constants import GestureType
+from generic_neuromotor_interface.networks import handwriting_residual_layout, restore_handwriting_residuals
 from generic_neuromotor_interface.handwriting_utils import (
     CharacterErrorRates,
     charset,
@@ -508,6 +509,14 @@ class HandwritingModule(BaseLightningModule):
             }
         )
         torch.autograd.set_detect_anomaly(True)
+
+    def on_save_checkpoint(self, checkpoint):
+        layout = handwriting_residual_layout(self.network)
+        if layout is not None:
+            checkpoint["conformer_residual"] = layout
+
+    def on_load_checkpoint(self, checkpoint):
+        restore_handwriting_residuals(self.network, checkpoint)
 
     def _step(
         self, batch: Mapping[str, torch.Tensor], stage: str = "train"
