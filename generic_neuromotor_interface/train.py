@@ -131,7 +131,9 @@ def evaluate_from_checkpoint(
     _untrained_module = instantiate(config.lightning_module, _convert_="all")
 
     logger.info(f"Loading checkpoint from {checkpoint_path=}...")
-    module = _untrained_module.__class__.load_from_checkpoint(checkpoint_path)
+    layout = getattr(_untrained_module, "unmarked_layout", None)
+    options = {"unmarked_layout": layout} if layout is not None else {}
+    module = _untrained_module.__class__.load_from_checkpoint(checkpoint_path, **options)
 
     logger.info("Instantiating LightningDataModule")
     datamodule = instantiate(config.data_module, _convert_="all")

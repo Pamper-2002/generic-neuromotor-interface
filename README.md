@@ -12,10 +12,12 @@ The dataset contains sEMG recordings from 100 participants in each of the three 
 
 ## Setup
 
+This branch corrects the handwriting model's residual and keeps attention keys and values in time-major window order for new runs. New Lightning checkpoints record both conventions. The native loader recognizes the original published handwriting checkpoint by SHA-256 and restores its historical computation. For another unmarked checkpoint, pass the two conventions from its training source, for example `unmarked_layout=("meta_scaled_skip_v1", "transposed_reshape")` to `HandwritingModule.load_from_checkpoint`.
+
 First, clone this repository and navigate to the root directory.
 
 ```bash
-git clone https://github.com/facebookresearch/generic-neuromotor-interface.git
+git clone --branch fix/handwriting-checkpoint-layout https://github.com/Pamper-2002/generic-neuromotor-interface.git
 cd generic-neuromotor-interface
 ```
 

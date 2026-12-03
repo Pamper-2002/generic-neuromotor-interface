@@ -15,6 +15,9 @@ import torch
 
 from generic_neuromotor_interface.cler import compute_cler
 from generic_neuromotor_interface.constants import GestureType
+from generic_neuromotor_interface.handwriting_checkpoint import (
+    RELEASED_LAYOUT, STANDARD, TIME_MAJOR, apply_layout, released_checkpoint, resolve_layout,
+)
 from generic_neuromotor_interface.handwriting_utils import (
     CharacterErrorRates,
     charset,
@@ -485,10 +488,14 @@ class HandwritingModule(BaseLightningModule):
         optimizer: torch.optim.Optimizer,
         lr_scheduler: dict,
         decoder: Decoder,
+        unmarked_layout: tuple[str, str] | None = None,
     ) -> None:
         super().__init__(network=network, optimizer=optimizer)
 
         self.lr_scheduler = lr_scheduler
+        self.unmarked_layout = unmarked_layout
+        self._handwriting_layout = (STANDARD, TIME_MAJOR)
+        apply_layout(self.network, self._handwriting_layout)
 
         # Criterion
         self.ctc_loss = nn.CTCLoss(
@@ -508,6 +515,22 @@ class HandwritingModule(BaseLightningModule):
             }
         )
         torch.autograd.set_detect_anomaly(True)
+
+    @classmethod
+    def load_from_checkpoint(cls, checkpoint_path, *args, **kwargs):
+        if released_checkpoint(checkpoint_path):
+            resolve_layout({}, kwargs.get("unmarked_layout"), official=True)
+            kwargs["unmarked_layout"] = RELEASED_LAYOUT
+        return super().load_from_checkpoint(checkpoint_path, *args, **kwargs)
+
+    def on_load_checkpoint(self, checkpoint):
+        trainer_path = getattr(getattr(self, "_trainer", None), "ckpt_path", None)
+        self._handwriting_layout = resolve_layout(checkpoint, self.unmarked_layout,
+                                                  official=released_checkpoint(trainer_path))
+        apply_layout(self.network, self._handwriting_layout)
+
+    def on_save_checkpoint(self, checkpoint):
+        checkpoint["conformer_residual"], checkpoint["attention_kv_layout"] = self._handwriting_layout
 
     def _step(
         self, batch: Mapping[str, torch.Tensor], stage: str = "train"

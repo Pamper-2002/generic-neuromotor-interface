@@ -911,8 +911,8 @@ class Residual(nn.Module):
     dropout :
         Residual dropout probability.
     weight :
-        Weight of the residual connection, applied as
-        outputs = child(inputs) + weight * dropout(inputs)
+        Scale of the learned update, applied as
+        outputs = aligned_inputs + weight * dropout(child(inputs))
     """
 
     def __init__(
@@ -934,7 +934,7 @@ class Residual(nn.Module):
         residual = inputs[:, self.extra_left_context :: self.stride]
 
         x = self.child(inputs)
-        x = x + self.weight * self.dropout(residual)
+        x = residual + self.weight * self.dropout(x)
         return x
 
 
@@ -1091,7 +1091,7 @@ class MultiHeadAttention(nn.Module):
         # query: (N * T_out, input_dim)
         query = windows[:, -1]
 
-        kv = windows.transpose(1, 2).reshape(-1, self.window_size, self.input_dim)
+        kv = windows
         return query, kv, kv
 
     def _attn_mask_op(
